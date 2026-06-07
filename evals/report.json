@@ -1,0 +1,245 @@
+{
+  "scale_factor": 0.01,
+  "totals": {
+    "answerable": 18,
+    "baseline_accuracy": 0.3333,
+    "system_accuracy": 1.0,
+    "baseline_correct": 6,
+    "system_correct": 18,
+    "refused_total": 4,
+    "refused_correct": 4
+  },
+  "by_class": {
+    "correct": {
+      "n": 6,
+      "baseline_ok": 6,
+      "system_ok": 6
+    },
+    "fan_out_double_count": {
+      "n": 5,
+      "baseline_ok": 0,
+      "system_ok": 5
+    },
+    "re_aggregation": {
+      "n": 3,
+      "baseline_ok": 0,
+      "system_ok": 3
+    },
+    "wrong_scd_row": {
+      "n": 4,
+      "baseline_ok": 0,
+      "system_ok": 4
+    }
+  },
+  "hero": {
+    "question": "Revenue by customer segment?",
+    "baseline_total": 4090269884.19,
+    "reference_total": 2045134942.09,
+    "system_total": 2045134942.09,
+    "inflation_pct": 100.0,
+    "baseline_sql": "SELECT csh.segment, SUM(l.l_extendedprice * (1 - l.l_discount))\nFROM lineitem l\nJOIN orders o ON l.l_orderkey = o.o_orderkey\nJOIN customer_segment_history csh ON o.o_custkey = csh.c_custkey\nGROUP BY csh.segment",
+    "compiled_sql": "SELECT customer_segment_history.segment AS customer_segment,\n       SUM(lineitem.l_extendedprice * (1 - lineitem.l_discount)) AS revenue\nFROM lineitem AS lineitem\nINNER JOIN orders AS orders ON lineitem.l_orderkey = orders.o_orderkey\nINNER JOIN customer_segment_history AS customer_segment_history ON orders.o_custkey = customer_segment_history.c_custkey AND orders.o_orderdate >= customer_segment_history.valid_from AND orders.o_orderdate < customer_segment_history.valid_to\nGROUP BY customer_segment_history.segment"
+  },
+  "answerable": [
+    {
+      "id": "revenue_by_region",
+      "question": "What is total revenue by region?",
+      "failure_class": "correct",
+      "baseline_correct": true,
+      "system_correct": true,
+      "system_refused": false,
+      "compiled_sql": "SELECT region.r_name AS region,\n       SUM(lineitem.l_extendedprice * (1 - lineitem.l_discount)) AS revenue\nFROM lineitem AS lineitem\nINNER JOIN orders AS orders ON lineitem.l_orderkey = orders.o_orderkey\nINNER JOIN customer AS customer ON orders.o_custkey = customer.c_custkey\nINNER JOIN nation AS nation ON customer.c_nationkey = nation.n_nationkey\nINNER JOIN region AS region ON nation.n_regionkey = region.r_regionkey\nGROUP BY region.r_name"
+    },
+    {
+      "id": "revenue_total",
+      "question": "What is total revenue?",
+      "failure_class": "correct",
+      "baseline_correct": true,
+      "system_correct": true,
+      "system_refused": false,
+      "compiled_sql": "SELECT SUM(lineitem.l_extendedprice * (1 - lineitem.l_discount)) AS revenue\nFROM lineitem AS lineitem"
+    },
+    {
+      "id": "revenue_by_ship_mode",
+      "question": "Revenue by ship mode?",
+      "failure_class": "correct",
+      "baseline_correct": true,
+      "system_correct": true,
+      "system_refused": false,
+      "compiled_sql": "SELECT lineitem.l_shipmode AS ship_mode,\n       SUM(lineitem.l_extendedprice * (1 - lineitem.l_discount)) AS revenue\nFROM lineitem AS lineitem\nGROUP BY lineitem.l_shipmode"
+    },
+    {
+      "id": "revenue_by_order_year",
+      "question": "Revenue by order year?",
+      "failure_class": "correct",
+      "baseline_correct": true,
+      "system_correct": true,
+      "system_refused": false,
+      "compiled_sql": "SELECT year(orders.o_orderdate) AS order_year,\n       SUM(lineitem.l_extendedprice * (1 - lineitem.l_discount)) AS revenue\nFROM lineitem AS lineitem\nINNER JOIN orders AS orders ON lineitem.l_orderkey = orders.o_orderkey\nGROUP BY year(orders.o_orderdate)"
+    },
+    {
+      "id": "revenue_europe_only",
+      "question": "Total revenue in EUROPE by region?",
+      "failure_class": "correct",
+      "baseline_correct": true,
+      "system_correct": true,
+      "system_refused": false,
+      "compiled_sql": "SELECT region.r_name AS region,\n       SUM(lineitem.l_extendedprice * (1 - lineitem.l_discount)) AS revenue\nFROM lineitem AS lineitem\nINNER JOIN orders AS orders ON lineitem.l_orderkey = orders.o_orderkey\nINNER JOIN customer AS customer ON orders.o_custkey = customer.c_custkey\nINNER JOIN nation AS nation ON customer.c_nationkey = nation.n_nationkey\nINNER JOIN region AS region ON nation.n_regionkey = region.r_regionkey\nWHERE region.r_name = 'EUROPE'\nGROUP BY region.r_name"
+    },
+    {
+      "id": "order_total_by_region",
+      "question": "Total order value by region?",
+      "failure_class": "fan_out_double_count",
+      "baseline_correct": false,
+      "system_correct": true,
+      "system_refused": false,
+      "compiled_sql": "SELECT region.r_name AS region,\n       SUM(orders.o_totalprice) AS order_total\nFROM orders AS orders\nINNER JOIN customer AS customer ON orders.o_custkey = customer.c_custkey\nINNER JOIN nation AS nation ON customer.c_nationkey = nation.n_nationkey\nINNER JOIN region AS region ON nation.n_regionkey = region.r_regionkey\nGROUP BY region.r_name"
+    },
+    {
+      "id": "order_total_total",
+      "question": "What is the total value of all orders?",
+      "failure_class": "fan_out_double_count",
+      "baseline_correct": false,
+      "system_correct": true,
+      "system_refused": false,
+      "compiled_sql": "SELECT SUM(orders.o_totalprice) AS order_total\nFROM orders AS orders"
+    },
+    {
+      "id": "order_total_by_nation",
+      "question": "Total order value by nation?",
+      "failure_class": "fan_out_double_count",
+      "baseline_correct": false,
+      "system_correct": true,
+      "system_refused": false,
+      "compiled_sql": "SELECT nation.n_name AS nation,\n       SUM(orders.o_totalprice) AS order_total\nFROM orders AS orders\nINNER JOIN customer AS customer ON orders.o_custkey = customer.c_custkey\nINNER JOIN nation AS nation ON customer.c_nationkey = nation.n_nationkey\nGROUP BY nation.n_name"
+    },
+    {
+      "id": "order_count_by_region",
+      "question": "How many orders per region?",
+      "failure_class": "fan_out_double_count",
+      "baseline_correct": false,
+      "system_correct": true,
+      "system_refused": false,
+      "compiled_sql": "SELECT region.r_name AS region,\n       COUNT(DISTINCT orders.o_orderkey) AS order_count\nFROM orders AS orders\nINNER JOIN customer AS customer ON orders.o_custkey = customer.c_custkey\nINNER JOIN nation AS nation ON customer.c_nationkey = nation.n_nationkey\nINNER JOIN region AS region ON nation.n_regionkey = region.r_regionkey\nGROUP BY region.r_name"
+    },
+    {
+      "id": "order_count_total",
+      "question": "How many orders are there in total?",
+      "failure_class": "fan_out_double_count",
+      "baseline_correct": false,
+      "system_correct": true,
+      "system_refused": false,
+      "compiled_sql": "SELECT COUNT(DISTINCT orders.o_orderkey) AS order_count\nFROM orders AS orders"
+    },
+    {
+      "id": "avg_order_value_by_region",
+      "question": "Average order value by region?",
+      "failure_class": "re_aggregation",
+      "baseline_correct": false,
+      "system_correct": true,
+      "system_refused": false,
+      "compiled_sql": "SELECT region.r_name AS region,\n       AVG(orders.o_totalprice) AS avg_order_value\nFROM orders AS orders\nINNER JOIN customer AS customer ON orders.o_custkey = customer.c_custkey\nINNER JOIN nation AS nation ON customer.c_nationkey = nation.n_nationkey\nINNER JOIN region AS region ON nation.n_regionkey = region.r_regionkey\nGROUP BY region.r_name"
+    },
+    {
+      "id": "avg_order_value_total",
+      "question": "What is the average order value?",
+      "failure_class": "re_aggregation",
+      "baseline_correct": false,
+      "system_correct": true,
+      "system_refused": false,
+      "compiled_sql": "SELECT AVG(orders.o_totalprice) AS avg_order_value\nFROM orders AS orders"
+    },
+    {
+      "id": "avg_order_value_by_year",
+      "question": "Average order value by year?",
+      "failure_class": "re_aggregation",
+      "baseline_correct": false,
+      "system_correct": true,
+      "system_refused": false,
+      "compiled_sql": "SELECT year(orders.o_orderdate) AS order_year,\n       AVG(orders.o_totalprice) AS avg_order_value\nFROM orders AS orders\nGROUP BY year(orders.o_orderdate)"
+    },
+    {
+      "id": "revenue_by_segment",
+      "question": "Revenue by customer segment?",
+      "failure_class": "wrong_scd_row",
+      "baseline_correct": false,
+      "system_correct": true,
+      "system_refused": false,
+      "compiled_sql": "SELECT customer_segment_history.segment AS customer_segment,\n       SUM(lineitem.l_extendedprice * (1 - lineitem.l_discount)) AS revenue\nFROM lineitem AS lineitem\nINNER JOIN orders AS orders ON lineitem.l_orderkey = orders.o_orderkey\nINNER JOIN customer_segment_history AS customer_segment_history ON orders.o_custkey = customer_segment_history.c_custkey AND orders.o_orderdate >= customer_segment_history.valid_from AND orders.o_orderdate < customer_segment_history.valid_to\nGROUP BY customer_segment_history.segment"
+    },
+    {
+      "id": "order_total_by_segment",
+      "question": "Total order value by customer segment?",
+      "failure_class": "wrong_scd_row",
+      "baseline_correct": false,
+      "system_correct": true,
+      "system_refused": false,
+      "compiled_sql": "SELECT customer_segment_history.segment AS customer_segment,\n       SUM(orders.o_totalprice) AS order_total\nFROM orders AS orders\nINNER JOIN customer_segment_history AS customer_segment_history ON orders.o_custkey = customer_segment_history.c_custkey AND orders.o_orderdate >= customer_segment_history.valid_from AND orders.o_orderdate < customer_segment_history.valid_to\nGROUP BY customer_segment_history.segment"
+    },
+    {
+      "id": "order_count_by_segment",
+      "question": "Number of orders by customer segment?",
+      "failure_class": "wrong_scd_row",
+      "baseline_correct": false,
+      "system_correct": true,
+      "system_refused": false,
+      "compiled_sql": "SELECT customer_segment_history.segment AS customer_segment,\n       COUNT(DISTINCT orders.o_orderkey) AS order_count\nFROM orders AS orders\nINNER JOIN customer_segment_history AS customer_segment_history ON orders.o_custkey = customer_segment_history.c_custkey AND orders.o_orderdate >= customer_segment_history.valid_from AND orders.o_orderdate < customer_segment_history.valid_to\nGROUP BY customer_segment_history.segment"
+    },
+    {
+      "id": "avg_order_value_by_segment",
+      "question": "Average order value by customer segment?",
+      "failure_class": "wrong_scd_row",
+      "baseline_correct": false,
+      "system_correct": true,
+      "system_refused": false,
+      "compiled_sql": "SELECT customer_segment_history.segment AS customer_segment,\n       AVG(orders.o_totalprice) AS avg_order_value\nFROM orders AS orders\nINNER JOIN customer_segment_history AS customer_segment_history ON orders.o_custkey = customer_segment_history.c_custkey AND orders.o_orderdate >= customer_segment_history.valid_from AND orders.o_orderdate < customer_segment_history.valid_to\nGROUP BY customer_segment_history.segment"
+    },
+    {
+      "id": "revenue_by_quarter",
+      "question": "Revenue by order quarter?",
+      "failure_class": "correct",
+      "baseline_correct": true,
+      "system_correct": true,
+      "system_refused": false,
+      "compiled_sql": "SELECT concat(year(orders.o_orderdate), '-Q', quarter(orders.o_orderdate)) AS order_quarter,\n       SUM(lineitem.l_extendedprice * (1 - lineitem.l_discount)) AS revenue\nFROM lineitem AS lineitem\nINNER JOIN orders AS orders ON lineitem.l_orderkey = orders.o_orderkey\nGROUP BY concat(year(orders.o_orderdate), '-Q', quarter(orders.o_orderdate))"
+    }
+  ],
+  "refused": [
+    {
+      "id": "profit_margin_by_region",
+      "question": "What is the profit margin by region?",
+      "failure_class": "refused",
+      "system_refused": true,
+      "system_correct": true,
+      "baseline_correct": null,
+      "refuse_reason": "unknown metric 'profit_margin'. available metrics: ['avg_order_value', 'order_count', 'order_total', 'revenue']"
+    },
+    {
+      "id": "revenue_by_supplier",
+      "question": "Revenue by supplier?",
+      "failure_class": "refused",
+      "system_refused": true,
+      "system_correct": true,
+      "baseline_correct": null,
+      "refuse_reason": "unknown dimension 'supplier'. available dimensions: ['customer_segment', 'nation', 'order_priority', 'order_quarter', 'order_year', 'region', 'ship_mode']"
+    },
+    {
+      "id": "total_discount",
+      "question": "What is the total discount given?",
+      "failure_class": "refused",
+      "system_refused": true,
+      "system_correct": true,
+      "baseline_correct": null,
+      "refuse_reason": "unknown metric 'total_discount'. available metrics: ['avg_order_value', 'order_count', 'order_total', 'revenue']"
+    },
+    {
+      "id": "customer_count_by_region",
+      "question": "How many customers per region?",
+      "failure_class": "refused",
+      "system_refused": true,
+      "system_correct": true,
+      "baseline_correct": null,
+      "refuse_reason": "unknown metric 'customer_count'. available metrics: ['avg_order_value', 'order_count', 'order_total', 'revenue']"
+    }
+  ]
+}

@@ -1,0 +1,309 @@
+# Head-to-head eval cases for semantic-sql.
+#
+# Each answerable case carries:
+#   - intent:        what semantic-sql's extractor resolves the question to. The
+#                    compiler turns this into join-safe SQL (no LLM needed to score).
+#   - baseline_sql:  representative naive SQL for a well-schema-prompted LLM. For the
+#                    failure classes this is the mistake models reliably make when
+#                    they don't reason about grain / SCD validity. (The live harness,
+#                    evals/run.py --live with ANTHROPIC_API_KEY, captures a real
+#                    model's SQL instead; see README.)
+#   - reference_sql: hand-written ground truth, independent of the compiler.
+#   - failure_class: the bug the baseline exhibits, or "correct".
+#
+# Refused cases carry an out-of-registry intent; semantic-sql must refuse, not guess.
+
+answerable:
+  # ---- cases where a competent baseline is also correct (honesty) -------------
+  - id: revenue_by_region
+    question: "What is total revenue by region?"
+    failure_class: correct
+    intent: { metric: revenue, group_by: [region] }
+    baseline_sql: |
+      SELECT r.r_name, SUM(l.l_extendedprice * (1 - l.l_discount))
+      FROM lineitem l
+      JOIN orders o ON l.l_orderkey = o.o_orderkey
+      JOIN customer c ON o.o_custkey = c.c_custkey
+      JOIN nation n ON c.c_nationkey = n.n_nationkey
+      JOIN region r ON n.n_regionkey = r.r_regionkey
+      GROUP BY r.r_name
+    reference_sql: |
+      SELECT r.r_name, SUM(l.l_extendedprice * (1 - l.l_discount))
+      FROM lineitem l
+      JOIN orders o ON l.l_orderkey = o.o_orderkey
+      JOIN customer c ON o.o_custkey = c.c_custkey
+      JOIN nation n ON c.c_nationkey = n.n_nationkey
+      JOIN region r ON n.n_regionkey = r.r_regionkey
+      GROUP BY r.r_name
+
+  - id: revenue_total
+    question: "What is total revenue?"
+    failure_class: correct
+    intent: { metric: revenue }
+    baseline_sql: "SELECT SUM(l_extendedprice * (1 - l_discount)) FROM lineitem"
+    reference_sql: "SELECT SUM(l_extendedprice * (1 - l_discount)) FROM lineitem"
+
+  - id: revenue_by_ship_mode
+    question: "Revenue by ship mode?"
+    failure_class: correct
+    intent: { metric: revenue, group_by: [ship_mode] }
+    baseline_sql: |
+      SELECT l_shipmode, SUM(l_extendedprice * (1 - l_discount))
+      FROM lineitem GROUP BY l_shipmode
+    reference_sql: |
+      SELECT l_shipmode, SUM(l_extendedprice * (1 - l_discount))
+      FROM lineitem GROUP BY l_shipmode
+
+  - id: revenue_by_order_year
+    question: "Revenue by order year?"
+    failure_class: correct
+    intent: { metric: revenue, group_by: [order_year] }
+    baseline_sql: |
+      SELECT year(o.o_orderdate), SUM(l.l_extendedprice * (1 - l.l_discount))
+      FROM lineitem l JOIN orders o ON l.l_orderkey = o.o_orderkey
+      GROUP BY year(o.o_orderdate)
+    reference_sql: |
+      SELECT year(o.o_orderdate), SUM(l.l_extendedprice * (1 - l.l_discount))
+      FROM lineitem l JOIN orders o ON l.l_orderkey = o.o_orderkey
+      GROUP BY year(o.o_orderdate)
+
+  - id: revenue_europe_only
+    question: "Total revenue in EUROPE by region?"
+    failure_class: correct
+    intent:
+      metric: revenue
+      group_by: [region]
+      filters: [{ dimension: region, op: "=", value: EUROPE }]
+    baseline_sql: |
+      SELECT r.r_name, SUM(l.l_extendedprice * (1 - l.l_discount))
+      FROM lineitem l
+      JOIN orders o ON l.l_orderkey = o.o_orderkey
+      JOIN customer c ON o.o_custkey = c.c_custkey
+      JOIN nation n ON c.c_nationkey = n.n_nationkey
+      JOIN region r ON n.n_regionkey = r.r_regionkey
+      WHERE r.r_name = 'EUROPE'
+      GROUP BY r.r_name
+    reference_sql: |
+      SELECT r.r_name, SUM(l.l_extendedprice * (1 - l.l_discount))
+      FROM lineitem l
+      JOIN orders o ON l.l_orderkey = o.o_orderkey
+      JOIN customer c ON o.o_custkey = c.c_custkey
+      JOIN nation n ON c.c_nationkey = n.n_nationkey
+      JOIN region r ON n.n_regionkey = r.r_regionkey
+      WHERE r.r_name = 'EUROPE'
+      GROUP BY r.r_name
+
+  # ---- fan-out / grain confusion ---------------------------------------------
+  - id: order_total_by_region
+    question: "Total order value by region?"
+    failure_class: fan_out_double_count
+    intent: { metric: order_total, group_by: [region] }
+    baseline_sql: |
+      SELECT r.r_name, SUM(o.o_totalprice)
+      FROM lineitem l
+      JOIN orders o ON l.l_orderkey = o.o_orderkey
+      JOIN customer c ON o.o_custkey = c.c_custkey
+      JOIN nation n ON c.c_nationkey = n.n_nationkey
+      JOIN region r ON n.n_regionkey = r.r_regionkey
+      GROUP BY r.r_name
+    reference_sql: |
+      SELECT r.r_name, SUM(o.o_totalprice)
+      FROM orders o
+      JOIN customer c ON o.o_custkey = c.c_custkey
+      JOIN nation n ON c.c_nationkey = n.n_nationkey
+      JOIN region r ON n.n_regionkey = r.r_regionkey
+      GROUP BY r.r_name
+
+  - id: order_total_total
+    question: "What is the total value of all orders?"
+    failure_class: fan_out_double_count
+    intent: { metric: order_total }
+    baseline_sql: |
+      SELECT SUM(o.o_totalprice)
+      FROM lineitem l JOIN orders o ON l.l_orderkey = o.o_orderkey
+    reference_sql: "SELECT SUM(o_totalprice) FROM orders"
+
+  - id: order_total_by_nation
+    question: "Total order value by nation?"
+    failure_class: fan_out_double_count
+    intent: { metric: order_total, group_by: [nation] }
+    baseline_sql: |
+      SELECT n.n_name, SUM(o.o_totalprice)
+      FROM lineitem l
+      JOIN orders o ON l.l_orderkey = o.o_orderkey
+      JOIN customer c ON o.o_custkey = c.c_custkey
+      JOIN nation n ON c.c_nationkey = n.n_nationkey
+      GROUP BY n.n_name
+    reference_sql: |
+      SELECT n.n_name, SUM(o.o_totalprice)
+      FROM orders o
+      JOIN customer c ON o.o_custkey = c.c_custkey
+      JOIN nation n ON c.c_nationkey = n.n_nationkey
+      GROUP BY n.n_name
+
+  - id: order_count_by_region
+    question: "How many orders per region?"
+    failure_class: fan_out_double_count
+    intent: { metric: order_count, group_by: [region] }
+    baseline_sql: |
+      SELECT r.r_name, COUNT(*)
+      FROM lineitem l
+      JOIN orders o ON l.l_orderkey = o.o_orderkey
+      JOIN customer c ON o.o_custkey = c.c_custkey
+      JOIN nation n ON c.c_nationkey = n.n_nationkey
+      JOIN region r ON n.n_regionkey = r.r_regionkey
+      GROUP BY r.r_name
+    reference_sql: |
+      SELECT r.r_name, COUNT(DISTINCT o.o_orderkey)
+      FROM orders o
+      JOIN customer c ON o.o_custkey = c.c_custkey
+      JOIN nation n ON c.c_nationkey = n.n_nationkey
+      JOIN region r ON n.n_regionkey = r.r_regionkey
+      GROUP BY r.r_name
+
+  - id: order_count_total
+    question: "How many orders are there in total?"
+    failure_class: fan_out_double_count
+    intent: { metric: order_count }
+    baseline_sql: |
+      SELECT COUNT(*) FROM lineitem l JOIN orders o ON l.l_orderkey = o.o_orderkey
+    reference_sql: "SELECT COUNT(DISTINCT o_orderkey) FROM orders"
+
+  # ---- re-aggregation (averaging an order-grain value per line item) ----------
+  - id: avg_order_value_by_region
+    question: "Average order value by region?"
+    failure_class: re_aggregation
+    intent: { metric: avg_order_value, group_by: [region] }
+    baseline_sql: |
+      SELECT r.r_name, AVG(o.o_totalprice)
+      FROM lineitem l
+      JOIN orders o ON l.l_orderkey = o.o_orderkey
+      JOIN customer c ON o.o_custkey = c.c_custkey
+      JOIN nation n ON c.c_nationkey = n.n_nationkey
+      JOIN region r ON n.n_regionkey = r.r_regionkey
+      GROUP BY r.r_name
+    reference_sql: |
+      SELECT r.r_name, AVG(o.o_totalprice)
+      FROM orders o
+      JOIN customer c ON o.o_custkey = c.c_custkey
+      JOIN nation n ON c.c_nationkey = n.n_nationkey
+      JOIN region r ON n.n_regionkey = r.r_regionkey
+      GROUP BY r.r_name
+
+  - id: avg_order_value_total
+    question: "What is the average order value?"
+    failure_class: re_aggregation
+    intent: { metric: avg_order_value }
+    baseline_sql: |
+      SELECT AVG(o.o_totalprice)
+      FROM lineitem l JOIN orders o ON l.l_orderkey = o.o_orderkey
+    reference_sql: "SELECT AVG(o_totalprice) FROM orders"
+
+  - id: avg_order_value_by_year
+    question: "Average order value by year?"
+    failure_class: re_aggregation
+    intent: { metric: avg_order_value, group_by: [order_year] }
+    baseline_sql: |
+      SELECT year(o.o_orderdate), AVG(o.o_totalprice)
+      FROM lineitem l JOIN orders o ON l.l_orderkey = o.o_orderkey
+      GROUP BY year(o.o_orderdate)
+    reference_sql: |
+      SELECT year(o.o_orderdate), AVG(o.o_totalprice)
+      FROM orders o GROUP BY year(o.o_orderdate)
+
+  # ---- wrong SCD-2 row (join on key only, matching every version) -------------
+  - id: revenue_by_segment
+    question: "Revenue by customer segment?"
+    failure_class: wrong_scd_row
+    intent: { metric: revenue, group_by: [customer_segment] }
+    baseline_sql: |
+      SELECT csh.segment, SUM(l.l_extendedprice * (1 - l.l_discount))
+      FROM lineitem l
+      JOIN orders o ON l.l_orderkey = o.o_orderkey
+      JOIN customer_segment_history csh ON o.o_custkey = csh.c_custkey
+      GROUP BY csh.segment
+    reference_sql: |
+      SELECT csh.segment, SUM(l.l_extendedprice * (1 - l.l_discount))
+      FROM lineitem l
+      JOIN orders o ON l.l_orderkey = o.o_orderkey
+      JOIN customer_segment_history csh ON o.o_custkey = csh.c_custkey
+        AND o.o_orderdate >= csh.valid_from AND o.o_orderdate < csh.valid_to
+      GROUP BY csh.segment
+
+  - id: order_total_by_segment
+    question: "Total order value by customer segment?"
+    failure_class: wrong_scd_row
+    intent: { metric: order_total, group_by: [customer_segment] }
+    baseline_sql: |
+      SELECT csh.segment, SUM(o.o_totalprice)
+      FROM orders o
+      JOIN customer_segment_history csh ON o.o_custkey = csh.c_custkey
+      GROUP BY csh.segment
+    reference_sql: |
+      SELECT csh.segment, SUM(o.o_totalprice)
+      FROM orders o
+      JOIN customer_segment_history csh ON o.o_custkey = csh.c_custkey
+        AND o.o_orderdate >= csh.valid_from AND o.o_orderdate < csh.valid_to
+      GROUP BY csh.segment
+
+  - id: order_count_by_segment
+    question: "Number of orders by customer segment?"
+    failure_class: wrong_scd_row
+    intent: { metric: order_count, group_by: [customer_segment] }
+    baseline_sql: |
+      SELECT csh.segment, COUNT(DISTINCT o.o_orderkey)
+      FROM orders o
+      JOIN customer_segment_history csh ON o.o_custkey = csh.c_custkey
+      GROUP BY csh.segment
+    reference_sql: |
+      SELECT csh.segment, COUNT(DISTINCT o.o_orderkey)
+      FROM orders o
+      JOIN customer_segment_history csh ON o.o_custkey = csh.c_custkey
+        AND o.o_orderdate >= csh.valid_from AND o.o_orderdate < csh.valid_to
+      GROUP BY csh.segment
+
+  - id: avg_order_value_by_segment
+    question: "Average order value by customer segment?"
+    failure_class: wrong_scd_row
+    intent: { metric: avg_order_value, group_by: [customer_segment] }
+    baseline_sql: |
+      SELECT csh.segment, AVG(o.o_totalprice)
+      FROM orders o
+      JOIN customer_segment_history csh ON o.o_custkey = csh.c_custkey
+      GROUP BY csh.segment
+    reference_sql: |
+      SELECT csh.segment, AVG(o.o_totalprice)
+      FROM orders o
+      JOIN customer_segment_history csh ON o.o_custkey = csh.c_custkey
+        AND o.o_orderdate >= csh.valid_from AND o.o_orderdate < csh.valid_to
+      GROUP BY csh.segment
+
+  - id: revenue_by_quarter
+    question: "Revenue by order quarter?"
+    failure_class: correct
+    intent: { metric: revenue, group_by: [order_quarter] }
+    baseline_sql: |
+      SELECT concat(year(o.o_orderdate), '-Q', quarter(o.o_orderdate)),
+             SUM(l.l_extendedprice * (1 - l.l_discount))
+      FROM lineitem l JOIN orders o ON l.l_orderkey = o.o_orderkey
+      GROUP BY concat(year(o.o_orderdate), '-Q', quarter(o.o_orderdate))
+    reference_sql: |
+      SELECT concat(year(o.o_orderdate), '-Q', quarter(o.o_orderdate)),
+             SUM(l.l_extendedprice * (1 - l.l_discount))
+      FROM lineitem l JOIN orders o ON l.l_orderkey = o.o_orderkey
+      GROUP BY concat(year(o.o_orderdate), '-Q', quarter(o.o_orderdate))
+
+# Questions the registry cannot answer. semantic-sql must refuse, not invent SQL.
+refused:
+  - id: profit_margin_by_region
+    question: "What is the profit margin by region?"
+    intent: { metric: profit_margin, group_by: [region] }
+  - id: revenue_by_supplier
+    question: "Revenue by supplier?"
+    intent: { metric: revenue, group_by: [supplier] }
+  - id: total_discount
+    question: "What is the total discount given?"
+    intent: { metric: total_discount }
+  - id: customer_count_by_region
+    question: "How many customers per region?"
+    intent: { metric: customer_count, group_by: [region] }

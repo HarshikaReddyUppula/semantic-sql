@@ -1,0 +1,45 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "semantic-sql"
+version = "0.1.0"
+description = "Governed text-to-SQL: an LLM picks from a metric registry, a compiler guarantees join-safe SQL. Fan-out, wrong-SCD-row, and re-averaged-metric errors are impossible by construction."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [{ name = "Harshika Reddy Uppula" }]
+keywords = ["text-to-sql", "llm", "semantic-layer", "duckdb", "data-engineering", "evals"]
+
+dependencies = [
+    "anthropic>=0.40",
+    "duckdb>=1.0",
+    "pydantic>=2.0",
+    "pyyaml>=6.0",
+    "python-dotenv>=1.0",
+    "typer>=0.12",
+]
+
+[project.optional-dependencies]
+ui = ["streamlit>=1.30"]
+dev = ["pytest>=8.0", "pytest-mock>=3.10", "ruff>=0.6"]
+
+[project.scripts]
+semantic-sql = "semantic_sql.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["semantic_sql"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-v --tb=short"

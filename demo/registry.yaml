@@ -1,0 +1,81 @@
+# TPC-H metric registry for semantic-sql.
+# Authored once, correctly. Grains and one-to-many edges are explicit so the
+# compiler knows exactly where fan-out lives and how to avoid it.
+
+base_table: lineitem
+
+tables:
+  lineitem: { sql: lineitem }
+  orders: { sql: orders }
+  customer: { sql: customer }
+  nation: { sql: nation }
+  region: { sql: region }
+  customer_segment_history: { sql: customer_segment_history }
+
+# Every edge is many-to-one, written child -> parent. Traversing these never
+# multiplies the child's rows, so any path built from them is fan-out safe.
+joins:
+  - { left: lineitem, right: orders, predicate: "lineitem.l_orderkey = orders.o_orderkey" }
+  - { left: orders, right: customer, predicate: "orders.o_custkey = customer.c_custkey" }
+  - { left: customer, right: nation, predicate: "customer.c_nationkey = nation.n_nationkey" }
+  - { left: nation, right: region, predicate: "nation.n_regionkey = region.r_regionkey" }
+  # SCD-2 edge: pick the customer's segment valid as of the order date.
+  - left: orders
+    right: customer_segment_history
+    predicate: "orders.o_custkey = customer_segment_history.c_custkey"
+    temporal:
+      as_of: "orders.o_orderdate"
+      valid_from: "valid_from"
+      valid_to: "valid_to"
+
+metrics:
+  revenue:
+    expr: "lineitem.l_extendedprice * (1 - lineitem.l_discount)"
+    agg: sum
+    grain: lineitem
+    description: "net revenue, defined per line item"
+  order_total:
+    expr: "orders.o_totalprice"
+    agg: sum
+    grain: orders
+    description: "total order value, defined per order (never per line item)"
+  avg_order_value:
+    expr: "orders.o_totalprice"
+    agg: avg
+    grain: orders
+    description: "average order value; lives at order grain, must not be re-averaged per line item"
+  order_count:
+    expr: "orders.o_orderkey"
+    agg: count_distinct
+    grain: orders
+    description: "number of distinct orders"
+
+dimensions:
+  region:
+    sql: "region.r_name"
+    table: region
+    description: "customer region name"
+  nation:
+    sql: "nation.n_name"
+    table: nation
+    description: "customer nation name"
+  order_year:
+    sql: "year(orders.o_orderdate)"
+    table: orders
+    description: "calendar year of the order"
+  order_quarter:
+    sql: "concat(year(orders.o_orderdate), '-Q', quarter(orders.o_orderdate))"
+    table: orders
+    description: "calendar quarter of the order"
+  order_priority:
+    sql: "orders.o_orderpriority"
+    table: orders
+    description: "order priority bucket"
+  ship_mode:
+    sql: "lineitem.l_shipmode"
+    table: lineitem
+    description: "line-item ship mode (lives at line-item grain)"
+  customer_segment:
+    sql: "customer_segment_history.segment"
+    table: customer_segment_history
+    description: "SCD-2 customer segment, valid as of the order date"

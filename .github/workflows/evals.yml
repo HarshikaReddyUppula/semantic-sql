@@ -1,0 +1,24 @@
+name: evals
+
+# Manual dispatch only: the head-to-head eval executes real queries (and, in
+# --live mode, calls the model). Kept off the per-commit path so CI stays fast,
+# deterministic, and free.
+on:
+  workflow_dispatch:
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Run head-to-head eval (deterministic baseline)
+        run: python -m evals.run
+      - name: Print report
+        run: python -m evals.report
